@@ -75,6 +75,8 @@ pub const Window = struct {
                 .none => .none,
                 .webgl => return error.Unsupported,
                 .vulkan => return error.Unsupported,
+                // This window makes no ES context.
+                .gles => return error.Unsupported,
                 // Made by `Device.initWith`; this glue knows no such backend.
                 .other => return error.Unsupported,
             },
