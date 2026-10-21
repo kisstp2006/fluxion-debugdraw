@@ -9,7 +9,7 @@ in it, in 2D and in 3D. For Zig 0.16.
 | `Pen` | What draws on a canvas: lines, curves, volumes, filled shapes and text, each in 2D and 3D. |
 | `Color` | Four bytes, as a vertex buffer holds them. |
 | `font` | Printable ASCII, five pixels by nine, made into a texture at compile time. |
-| `fluxion_debugdraw_rhi` | The renderer: canvases in, pixels out, through [Fluxion RHI](https://github.com/kisstp2006/fluxion-rhi). A second module. |
+| `src/render/rhi.zig` | The renderer: canvases in, pixels out, through [Fluxion RHI](https://github.com/kisstp2006/fluxion-rhi). A file of this package that the program builds into a module, `fluxion_debugdraw_rhi`: see [Install](#install). |
 
 ```zig
 const debugdraw = @import("fluxion_debugdraw");
@@ -40,9 +40,9 @@ while (running) {
 Six decisions run through it:
 
 **Recording is not drawing.** A canvas is vertices in memory and knows no GPU.
-The renderer is a second module, so a program with a renderer of its own reads
-`canvas.lines`, `canvas.vertices` and `canvas.runs` and never fetches Fluxion
-RHI - pass `.renderer = false` to the dependency and it is not asked for.
+The renderer is a file the program builds itself, so a program with a renderer
+of its own reads `canvas.lines`, `canvas.vertices` and `canvas.runs` and never
+fetches Fluxion RHI: this package does not ask for it.
 
 **Drawing cannot fail.** There is no `try` in front of a line. Debug drawing
 happens in the middle of other code - a physics step, a path search - and
@@ -130,26 +130,45 @@ zig fetch --save git+https://github.com/kisstp2006/fluxion-debugdraw
 ```zig
 const debugdraw = b.dependency("fluxion_debugdraw", .{ .target = target, .optimize = optimize });
 exe_mod.addImport("fluxion_debugdraw", debugdraw.module("fluxion_debugdraw"));
-exe_mod.addImport("fluxion_debugdraw_rhi", debugdraw.module("fluxion_debugdraw_rhi"));
+
+// The renderer, for a program with a device to draw on: built from its
+// source over the Fluxion RHI and Fluxion Shader the program already has.
+const render = b.createModule(.{
+    .root_source_file = debugdraw.path("src/render/rhi.zig"),
+    .target = target,
+    .optimize = optimize,
+    .imports = &.{
+        .{ .name = "fluxion_debugdraw", .module = debugdraw.module("fluxion_debugdraw") },
+        .{ .name = "fluxion_math", .module = math.module("fluxion_math") },
+        .{ .name = "fluxion_rhi", .module = rhi.module("fluxion_rhi") },
+        .{ .name = "fluxion_shader", .module = shader.module("fluxion_shader") },
+    },
+});
+exe_mod.addImport("fluxion_debugdraw_rhi", render);
 ```
 
-[Fluxion Math](https://github.com/kisstp2006/fluxion-math) comes with it,
-pinned to the commit Fluxion RHI pins, so a `Vec3` here is the same type as a
-`Vec3` there. The renderer module brings Fluxion RHI and
+[Fluxion Math](https://github.com/kisstp2006/fluxion-math) is the only
+package this one asks for, pinned to the commit Fluxion RHI pins, so a `Vec3`
+here is the same type as a `Vec3` there. The renderer names
+[Fluxion RHI](https://github.com/kisstp2006/fluxion-rhi) and
 [Fluxion Shader](https://github.com/kisstp2006/fluxion-shader), which its two
 shaders are written in and compiled by when the renderer is made - GLSL,
 GLSL ES, HLSL and SPIR-V from one source each, all handed to the device, which
-draws with its own. The example alone uses
-[Fluxion Platform](https://github.com/kisstp2006/fluxion-platform) and
-[Fluxion Image](https://github.com/kisstp2006/fluxion-image); every one of
-those is `lazy`.
+draws with its own - and takes them from the program that builds it, so there
+is one device type in the program whatever either package pins.
 
 ## The example
 
+The example needs a window, which is a library above this one
+([Fluxion Platform](https://github.com/kisstp2006/fluxion-platform) and
+[Fluxion Image](https://github.com/kisstp2006/fluxion-image)), so it is in
+[Fluxion Examples](https://github.com/kisstp2006/fluxion-examples):
+
 ```bash
-zig build example                     # Direct3D on Windows, OpenGL elsewhere
-zig build example -- --backend gl
-zig build example -- --capture shapes.png --at 2.5
+# in fluxion-examples
+zig build example-debugdraw                     # Direct3D on Windows, OpenGL elsewhere
+zig build example-debugdraw -- --backend gl
+zig build example-debugdraw -- --capture shapes.png --at 2.5
 ```
 
 A camera goes round a grid with a box, a turning box, a bouncing ball with its
@@ -161,9 +180,11 @@ seconds into a texture and writes it out with no window shown.
 
 ## Tests
 
-`zig build test` runs three suites. The canvas and the pen are checked for
-what they store: counts, positions, runs, what time does to them, and that a
-failed allocation leaves nothing half-stored. The renderer is checked against
+`zig build test` checks the canvas and the pen for what they store: counts,
+positions, runs, what time does to them, and that a failed allocation leaves
+nothing half-stored. The renderer needs a device, so its tests are in
+[Fluxion Examples](https://github.com/kisstp2006/fluxion-examples) with the
+example's (`zig build test` there). The renderer is checked against
 the `none` backend for its batches and buffers, and then on Direct3D 11's
 software rasteriser for pixels: a one-pixel line lights one row, a nine-pixel
 line is nine pixels wide with round ends, a point is a disc, text lands on the

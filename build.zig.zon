@@ -13,39 +13,11 @@
             .url = "git+https://github.com/kisstp2006/fluxion-math#1868bdb33577c9653d355f59ddd7ea1177b0cfaa",
             .hash = "fluxion_math-0.1.0-dfpZBX_OGQDOAYcHTfGTFzjg8z8S6olSgZrJvIXVeW2f",
         },
-
-        // What the `fluxion_debugdraw_rhi` module draws with and writes its
-        // shaders in. Lazy, and asked for only with `-Drenderer`, which is on
-        // unless a consumer turns it off: a program with its own renderer
-        // fetches neither.
-        .fluxion_rhi = .{
-            .url = "git+https://github.com/kisstp2006/fluxion-rhi#453051a5d3c4e814fde813b56c624ce6f856821f",
-            .hash = "fluxion_rhi-0.1.0--pvwDwdlEwDHlfsCgn-ZPXr3_cozta_8BVECiPDRCReW",
-            .lazy = true,
-        },
-        .fluxion_shader = .{
-            .url = "git+https://github.com/kisstp2006/fluxion-shader#4dca49d7265ef9ade6396eaf8f51d7a37217ce9f",
-            .hash = "fluxion_shader-0.1.0-FqFMEkiaCABJ7uy1ukvQBRmNx3TJWkBmu0b0s5PPY_gO",
-            .lazy = true,
-        },
-
-        // The window and the PNG the example needs, and nothing else does.
-        .fluxion_platform = .{
-            .url = "git+https://github.com/kisstp2006/fluxion-platform#34bf721edc2920c7dcee82fa3f0d832ea2408f08",
-            .hash = "fluxion_platform-0.1.0-WsOjUU_5GgBCl8D_Rx1doGGZ2oSla-aC0Y21jX9Q7pTs",
-            .lazy = true,
-        },
-        .fluxion_image = .{
-            .url = "git+https://github.com/kisstp2006/fluxion-image#9d017f7f82556b6f587121f3255f7ff0a5ec3e55",
-            .hash = "fluxion_image-0.1.0-fyJkdX63AgASTcyVbd034C0ZTGGM-0kDT_IGQuBilnF0",
-            .lazy = true,
-        },
     },
     .paths = .{
         "build.zig",
         "build.zig.zon",
         "src",
-        "examples",
         "README.md",
         "LICENSE",
     },
