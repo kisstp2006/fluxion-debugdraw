@@ -3,7 +3,7 @@
 .{
     .name = .fluxion_debugdraw,
     .version = "0.1.0",
-    .minimum_zig_version = "0.16.0",
+    .minimum_zig_version = "0.17.0",
     .fingerprint = 0x524bb3139223f3fb,
     .dependencies = .{
         // Points, matrices and boxes. Pinned to the commit `fluxion-rhi` and

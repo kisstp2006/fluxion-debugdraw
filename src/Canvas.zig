@@ -91,12 +91,12 @@ pub fn advance(self: *Canvas, seconds: f32) void {
         kept.left = run.left - passed;
         switch (run.kind) {
             .lines => {
-                std.mem.copyForwards(Line, self.lines.items[lines_kept..], self.lines.items[run.first..][0..run.count]);
+                @memmove(self.lines.items[lines_kept..][0..run.count], self.lines.items[run.first..][0..run.count]);
                 kept.first = lines_kept;
                 lines_kept += run.count;
             },
             .fills => {
-                std.mem.copyForwards(Vertex, self.vertices.items[vertices_kept..], self.vertices.items[run.first..][0..run.count]);
+                @memmove(self.vertices.items[vertices_kept..][0..run.count], self.vertices.items[run.first..][0..run.count]);
                 kept.first = vertices_kept;
                 vertices_kept += run.count;
             },

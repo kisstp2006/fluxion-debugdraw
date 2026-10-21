@@ -15,6 +15,7 @@
 //! down. Filled shapes start with `solid`; everything else is lines.
 
 const std = @import("std");
+const fx_meta = @import("fx_meta.zig");
 const testing = std.testing;
 const math = @import("fluxion_math");
 
@@ -48,7 +49,7 @@ pub const Anchor = enum {
     bottom_right,
 
     fn fractions(self: Anchor) [2]f32 {
-        const index = @intFromEnum(self);
+        const index = @backingInt(self);
         return .{
             @as(f32, @floatFromInt(index % 3)) / 2,
             @as(f32, @floatFromInt(index / 3)) / 2,
@@ -82,7 +83,7 @@ pub const Style = struct {
 
     pub fn changed(self: Style, changes: Changes) Style {
         var out = self;
-        inline for (@typeInfo(Changes).@"struct".fields) |field| {
+        inline for (fx_meta.structFields(@typeInfo(Changes).@"struct")) |field| {
             if (@field(changes, field.name)) |value| @field(out, field.name) = value;
         }
         return out;
@@ -657,8 +658,8 @@ test "changing a pen's style changes only what was named, and only that pen" {
 }
 
 test "every field of a style can be changed by name" {
-    const style_fields = @typeInfo(Style).@"struct".fields;
-    const change_fields = @typeInfo(Style.Changes).@"struct".fields;
+    const style_fields = fx_meta.structFields(@typeInfo(Style).@"struct");
+    const change_fields = fx_meta.structFields(@typeInfo(Style.Changes).@"struct");
     try testing.expectEqual(style_fields.len, change_fields.len);
     inline for (style_fields) |field| {
         try testing.expect(@FieldType(Style.Changes, field.name) == ?field.type);
@@ -931,7 +932,7 @@ test "printing formats first, and what does not fit is left off" {
     try testing.expectEqual(@as(usize, 5 * 6), canvas.vertices.items.len);
 
     canvas.clear();
-    pen.print2d(.zero, "{s}", .{"x" ** 300}, .white);
+    pen.print2d(.zero, "{s}", .{&@as([300:0]u8, @splat('x'))}, .white);
     try testing.expectEqual(@as(usize, 256 * 6), canvas.vertices.items.len);
 }
 

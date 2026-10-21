@@ -274,12 +274,12 @@ pub const Renderer = struct {
         const clip = view.clip orelse self.device.clip();
         const viewport: [4]f32 = .{ view.width, view.height, if (clip.flip_y) -1 else 1, 0 };
         const near = nearPlane(clip);
-        try self.device.updateBuffer(self.frames[@intFromEnum(Canvas.Space.world)], 0, std.mem.asBytes(&Frame{
+        try self.device.updateBuffer(self.frames[@backingInt(Canvas.Space.world)], 0, std.mem.asBytes(&Frame{
             .view_projection = view.view_projection,
             .viewport = viewport,
             .near_plane = near,
         }));
-        try self.device.updateBuffer(self.frames[@intFromEnum(Canvas.Space.screen)], 0, std.mem.asBytes(&Frame{
+        try self.device.updateBuffer(self.frames[@backingInt(Canvas.Space.screen)], 0, std.mem.asBytes(&Frame{
             .view_projection = math.proj.screen(view.width, view.height, clip),
             .viewport = viewport,
             .near_plane = near,
@@ -300,14 +300,14 @@ pub const Renderer = struct {
         for (self.batches.items) |batch| {
             const depth = if (batch.space == .screen) .always else batch.depth;
             const pipeline = switch (batch.kind) {
-                .lines => self.line_pipelines[@intFromEnum(depth)],
-                .fills => self.fill_pipelines[@intFromEnum(depth)],
+                .lines => self.line_pipelines[@backingInt(depth)],
+                .fills => self.fill_pipelines[@backingInt(depth)],
             };
             if (bound == null or !std.meta.eql(bound.?, pipeline)) {
                 try list.setPipeline(pipeline);
                 bound = pipeline;
             }
-            try list.setUniformBuffer(0, self.frames[@intFromEnum(batch.space)]);
+            try list.setUniformBuffer(0, self.frames[@backingInt(batch.space)]);
             switch (batch.kind) {
                 .lines => {
                     try list.setVertexBuffer(0, self.quad, 0);
@@ -414,7 +414,7 @@ fn createShader(device: *rhi.Device, module: *const shader.Module, label: []cons
 /// On wasm32-freestanding `std.log` needs a `logFn` from the program, so a
 /// library says nothing there: the error, and `Device.diagnostics`, remain.
 fn complain(comptime format: []const u8, arguments: anytype) void {
-    if (builtin.os.tag != .freestanding) log.err(format, arguments);
+    if (builtin.target.os.tag != .freestanding) log.err(format, arguments);
 }
 
 fn createPipelines(device: *rhi.Device, desc: rhi.PipelineDesc, options: Options) Error![2]rhi.Pipeline {

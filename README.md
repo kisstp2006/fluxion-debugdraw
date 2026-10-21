@@ -1,7 +1,7 @@
 # Fluxion Debug Draw
 
 Lines, shapes and text for seeing what a program is doing, drawn from anywhere
-in it, in 2D and in 3D. For Zig 0.16.
+in it, in 2D and in 3D. For Zig 0.17.
 
 | Module | What it is |
 | --- | --- |
