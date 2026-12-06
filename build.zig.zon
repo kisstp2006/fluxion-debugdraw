@@ -10,8 +10,8 @@
         // the engine pin: a path here would be a second copy of the package,
         // and its `Vec3` a different type from theirs.
         .fluxion_math = .{
-            .url = "git+https://github.com/kisstp2006/fluxion-math#3e12667ebdf0a99269350b19272c6b97c0b5e963",
-            .hash = "fluxion_math-0.3.0-dfpZBTnCCAA0ZMzOjotFT1kwTIpSdK7Xgm9XZV0gf9of",
+            .url = "git+https://github.com/kisstp2006/fluxion-math#4694f66e19108d3c3481687ebbf0bbc04fb9293b",
+            .hash = "fluxion_math-0.3.0-dfpZBY9uCQCxLOnQMvhaWGjL2ts42QqVDeHXcyBviO_t",
         },
     },
     .paths = .{
