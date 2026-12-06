@@ -180,6 +180,8 @@ seconds into a texture and writes it out with no window shown.
 
 ## Tests
 
+`zig build bench [-- --out debugdraw.json]` times lines, shapes and text put on a canvas.
+
 `zig build test` checks the canvas and the pen for what they store: counts,
 positions, runs, what time does to them, and that a failed allocation leaves
 nothing half-stored. The renderer needs a device, so its tests are in
