@@ -15,6 +15,8 @@ uniform Frame : 0 {
     mat4 view_projection;
     vec4 viewport;
     vec4 near_plane;
+    // x: screen pixels to a pixel of width or text; y: what every alpha is multiplied by.
+    vec4 style;
 }
 
 vertex {
@@ -41,7 +43,7 @@ vertex {
     vec2 along = span_length > 0.0001 ? span / span_length : vec2(1.0, 0.0);
     vec2 across = vec2(-along.y, along.x);
 
-    float half_width = max(thickness, 0.0) * 0.5;
+    float half_width = max(thickness, 0.0) * style.x * 0.5;
     float reach = half_width + 1.0;
     bool at_end = corner.x > 0.5;
     float run = at_end ? span_length + reach : -reach;
@@ -71,5 +73,5 @@ fragment {
     if (coverage <= 0.0) {
         discard;
     }
-    target = vec4(shade.rgb, shade.a * coverage);
+    target = vec4(shade.rgb, shade.a * coverage * style.y);
 }

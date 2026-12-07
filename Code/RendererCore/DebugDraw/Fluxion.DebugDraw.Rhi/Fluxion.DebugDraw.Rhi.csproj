@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PackageId>Fluxion.DebugDraw.Rhi</PackageId>
+    <Version>0.3.0</Version>
+    <Description>Draws Fluxion.DebugDraw canvases over Fluxion.Rhi: lines as screen-facing ribbons of any width, filled shapes and text in one texture, the world before the screen.</Description>
+    <!-- fluxion-rhi and fluxion-shader: `zig build test` passes the ones build.zig.zon pins; by hand, checkouts beside this one. -->
+    <FluxionRhiRoot Condition="'$(FluxionRhiRoot)' == ''">$(MSBuildThisFileDirectory)../../../../../fluxion-rhi</FluxionRhiRoot>
+    <FluxionShaderRoot Condition="'$(FluxionShaderRoot)' == ''">$(MSBuildThisFileDirectory)../../../../../fluxion-shader</FluxionShaderRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Fluxion.DebugDraw/Fluxion.DebugDraw.csproj" />
+    <ProjectReference Include="$(FluxionRhiRoot)/Code/RendererRHI/Managed/Fluxion.Rhi/Fluxion.Rhi.csproj" />
+    <ProjectReference Include="$(FluxionShaderRoot)/Code/ShaderCompiler/Managed/Fluxion.ShaderCompiler.csproj" />
+    <EmbeddedResource Include="../../../../Data/Base/Shaders/DebugDraw/*.fxs" LogicalName="%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="Fluxion.DebugDraw.Tests" />
+  </ItemGroup>
+</Project>

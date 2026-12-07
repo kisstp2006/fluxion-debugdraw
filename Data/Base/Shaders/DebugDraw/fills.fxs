@@ -12,9 +12,12 @@ uniform Frame : 0 {
     mat4 view_projection;
     vec4 viewport;
     vec4 near_plane;
+    // x: screen pixels to a pixel of width or text; y: what every alpha is multiplied by.
+    vec4 style;
 }
 
-texture2d glyphs : 0;
+// The font, white with its coverage as alpha, or an image of the caller's.
+texture2d image : 0;
 
 vertex {
     vec4 clip_position = view_projection * vec4(place, 1.0);
@@ -24,7 +27,7 @@ vertex {
         if (nudge.z > 0.5) {
             pixel = floor(pixel + 0.5);
         }
-        pixel = pixel + nudge.xy;
+        pixel = pixel + nudge.xy * style.x;
         clip_position.xy = vec2(pixel.x / viewport.x * 2.0 - 1.0, (1.0 - pixel.y / viewport.y * 2.0) * viewport.z) * clip_position.w;
     }
     uv = texel;
@@ -33,5 +36,6 @@ vertex {
 }
 
 fragment {
-    target = vec4(shade.rgb, shade.a * sample(glyphs, uv).r);
+    vec4 texel_color = sample(image, uv);
+    target = vec4(shade.rgb * texel_color.rgb, shade.a * texel_color.a * style.y);
 }

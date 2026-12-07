@@ -2,22 +2,30 @@
 
 .{
     .name = .fluxion_debugdraw,
-    .version = "0.2.2",
+    .version = "0.3.0",
     .minimum_zig_version = "0.17.0",
     .fingerprint = 0x524bb3139223f3fb,
     .dependencies = .{
-        // Points, matrices and boxes. Pinned to the commit `fluxion-rhi` and
-        // the engine pin: a path here would be a second copy of the package,
-        // and its `Vec3` a different type from theirs.
-        .fluxion_math = .{
-            .url = "git+https://github.com/kisstp2006/fluxion-math#a62db408cbf4ac095601b93e62e50bb9946c1383",
-            .hash = "fluxion_math-0.3.0-dfpZBVvICQBESX_Kxz_h8DUuja5rMYIqvS1R6aRafUf8",
+        // For the renderer and the tests: the device it draws on, its shared
+        // library, and the shader compiler its shaders go through.
+        .fluxion_rhi = .{
+            .url = "git+https://github.com/kisstp2006/fluxion-rhi#59c45ea67807cf47918e7d32fe5eaab1a5052ca7",
+            .hash = "fluxion_rhi-0.3.0--pvwDxSZDAB7kGSyQldkyj0uzJbreEx7_iaKkXijawJJ",
+            .lazy = true,
+        },
+        .fluxion_shader = .{
+            .url = "git+https://github.com/kisstp2006/fluxion-shader#6eb6b8276a53df86baa0b70640d7dff78ce5441d",
+            .hash = "fluxion_shader-0.2.1-FqFMEgw0CADXGFKx6khteX9i7JPlaVX2tEozxq-N0lMX",
+            .lazy = true,
         },
     },
     .paths = .{
         "build.zig",
         "build.zig.zon",
-        "src",
+        "Code",
+        "Data",
+        "Tools",
+        "UnitTests",
         "README.md",
         "LICENSE",
     },

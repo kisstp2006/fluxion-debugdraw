@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PackageId>Fluxion.DebugDraw</PackageId>
+    <Version>0.3.0</Version>
+    <Description>Lines, shapes and text for seeing what a program is doing, from anywhere in it, in 2D and in 3D: kept as vertices on a canvas, in the order they were drawn, for as long as each was asked to stay. Pure C#, the Zig library's vertices to the bit.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fluxion.DebugDraw.Tests" />
+  </ItemGroup>
+</Project>

@@ -2,3 +2,8 @@
 # core.autocrlf=true would otherwise hand a fresh Windows clone CRLF files.
 *.zig text eol=lf
 *.zon text eol=lf
+# C# sources and the shaders the same way, whatever the checkout's autocrlf.
+*.cs text eol=lf
+*.csproj text eol=lf
+*.fxs text eol=lf
+*.bin binary
