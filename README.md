@@ -1,6 +1,6 @@
 # Fluxion Debug Draw
 
-Lines, shapes and text for seeing what a program is doing, drawn from anywhere in it, in 2D and in 3D. Part of [Fluxion](https://github.com/kisstp2006/fluxion-engine), in C# for .NET 10: the editor and the engine draw with it directly, so it has no native core under it.
+Lines, shapes and text for seeing what a program is doing, drawn from anywhere in it, in 2D and in 3D. Part of [Fluxion](https://github.com/kisstp2006/fluxion-engine), in C# for .NET 10: the editor and the engine draw with it directly, so it has no native core under it. It needs no JIT: it is tested compiled ahead of time with NativeAOT, as the engine ships, with no trimming or AOT warnings.
 
 | | What it is |
 | --- | --- |
@@ -88,28 +88,54 @@ This replaced a Zig library, and gives its vertices to the bit: every pen functi
 
 ## Speed
 
-Against the Zig library, on Windows on an 8-thread laptop (Ryzen 7 3750H), each case run in turn with the Zig one, at high priority, pinned to one core, seven times (`zig build bench`, the same cases from the same seed). The bench runs with tiered compilation off, so every method is fully optimised from the start: pinned to one core, the tiering thread starves and the first-tier code is what gets measured. Times are medians in microseconds; the ratio is Zig's over C#'s, over the medians and over the fastest runs.
+Against the Zig library, on Windows on an 8-thread laptop (Ryzen 7 3750H, Zen 2, AVX2), each case run in turn with the Zig one, at high priority, pinned to one core, seven times (`zig build bench`, the same cases from the same seed). Times are medians in microseconds; the ratio is Zig's over C#'s, over the medians and over the fastest runs. Zig compiles for the CPU it runs on.
+
+**Ahead of time**, as the engine ships: NativeAOT, for `x86-64-v3` (AVX2).
 
 | Case | Zig | C# | Zig / C# (median) | Zig / C# (fastest) |
 | --- | --- | --- | --- | --- |
-| 10 000 lines in the world | 64.5 | 74.0 | 0.87 | 0.89 |
-| 10 000 lines on the screen, 2D | 66.4 | 65.3 | 1.02 | 0.73 |
-| 10 000 lines in a body's frame | 54.0 | 82.7 | 0.65 | 0.73 |
-| 1 000 boxes | 84.5 | 74.4 | 1.14 | 1.25 |
-| 1 000 spheres | 870.7 | 595.2 | 1.46 | 1.52 |
-| 1 000 solid boxes | 309.4 | 131.9 | 2.35 | 2.16 |
-| 1 000 labels | 828.1 | 654.6 | 1.27 | 1.20 |
-| A mixed frame | 488.6 | 148.6 | 3.29 | 3.02 |
-| 10 000 lines advanced, half kept | 90.4 | 169.6 | 0.53 | 0.58 |
+| 10 000 lines in the world | 45.0 | 39.3 | 1.14 | 0.98 |
+| 10 000 lines on the screen, 2D | 40.5 | 47.9 | 0.85 | 0.81 |
+| 10 000 lines in a body's frame | 72.8 | 51.8 | 1.40 | 1.07 |
+| 1 000 boxes | 79.6 | 73.9 | 1.08 | 1.17 |
+| 1 000 spheres | 760.6 | 554.4 | 1.37 | 1.38 |
+| 1 000 solid boxes | 268.1 | 134.1 | 2.00 | 2.13 |
+| 1 000 labels | 711.9 | 625.8 | 1.14 | 1.12 |
+| A mixed frame | 448.6 | 125.3 | 3.58 | 3.12 |
+| 10 000 lines advanced, half kept | 91.4 | 135.4 | 0.67 | 0.63 |
 
-Everything that draws more than one line at a time is faster. One line at a time, ten thousand times, is slower, and so is advancing. A single line ends in a store of the canvas's line count and the next one begins with a load of it, and RyuJIT keeps that field in memory where LLVM keeps it in a register across the inlined calls. The lines themselves are written at close to the speed of memory either way: stores alone of ten thousand lines take 33 to 40 µs here. Advancing moves the kept runs down through the same kind of field-held counts.
+**On the JIT**, with tiered compilation off, so that every method is fully optimised from the start (pinned to one core, the tiering thread starves and the first tier is what gets measured):
+
+| Case | Zig | C# | Zig / C# (median) | Zig / C# (fastest) |
+| --- | --- | --- | --- | --- |
+| 10 000 lines in the world | 39.7 | 39.8 | 1.00 | 1.01 |
+| 10 000 lines on the screen, 2D | 61.9 | 51.6 | 1.20 | 0.80 |
+| 10 000 lines in a body's frame | 52.0 | 46.0 | 1.13 | 0.96 |
+| 1 000 boxes | 71.2 | 60.6 | 1.17 | 1.19 |
+| 1 000 spheres | 661.5 | 569.5 | 1.16 | 1.14 |
+| 1 000 solid boxes | 249.8 | 105.0 | 2.38 | 2.34 |
+| 1 000 labels | 709.9 | 606.2 | 1.17 | 1.16 |
+| A mixed frame | 447.4 | 136.6 | 3.27 | 3.12 |
+| 10 000 lines advanced, half kept | 102.0 | 113.2 | 0.90 | 0.80 |
+
+Shapes of more than one line are faster either way. A single line, ten thousand times, is even with Zig in the world and slower in 2D, and advancing is slower. One line ends in a store of the canvas's line count and the next begins with a load of it: .NET keeps that field in memory where LLVM keeps it in a register across the inlined calls. In 2D, putting a point at z = 0 and the bench's own arithmetic cost more shuffles than LLVM makes of them. The advance case opens a run for every line, and moves each kept one down. Stores alone of ten thousand lines take 33 to 40 µs here, so the lines themselves are written at close to the speed of memory.
+
+What it takes to be this fast ahead of time, where nothing is known at run time that was not known when compiling:
+
+- **No static that needs a constructor in a hot path.** Under NativeAOT each read of one is checked first, where the JIT folds it into a constant. The named colours and the font's solid patch are properties of constants, and a glyph's place in the atlas is worked out rather than looked up.
+- **A pen stays in registers.** Its transform is four columns by value, never read through a reference, so nothing takes its address; `With`, `Screen` and `Within` are inlined, so a pen made in a loop's preamble is not returned through memory.
+- **Room on the canvas comes back as a reference.** A span returned from a call comes back through memory and stays there. One made from a reference and a count the pen knows lives in registers, and its bounds checks fold away.
+- **An instruction set.** Without `IlcInstructionSet`, NativeAOT compiles for the first x64. Lines in 2D and in a body's frame are then a third slower, for the shuffles that SSE4.1 and AVX do in one instruction. A program that ships with this library should set `<IlcInstructionSet>x86-64-v3</IlcInstructionSet>`, or the lowest CPU it supports.
 
 ## Build and test
 
 ```bash
-zig build test     # the tests, then the Zig library's trace replayed to the bit
+zig build test       # the tests, then the Zig library's trace replayed to the bit
+zig build test-aot   # the same, compiled ahead of time (NativeAOT)
 zig build bench [-- --out debugdraw.json]
 ```
+
+Ahead of time on Windows, NativeAOT links with Visual Studio's linker and finds it through `vswhere.exe`, which has to be on the path (`C:\Program Files (x86)\Microsoft Visual Studio\Installer`); on Linux, with clang.
 
 Zig fetches Fluxion RHI and Fluxion Shader at the commits `build.zig.zon` pins, builds their shared libraries and hands their paths to `dotnet`. Without Zig, `dotnet run --project UnitTests/RendererCoreTest/DebugDraw/Fluxion.DebugDraw.Tests -c Release -- Data/UnitTests/DebugDraw/zig_trace.bin` takes `fluxion-rhi` and `fluxion-shader` checkouts beside this one, with their libraries built (`zig build native` in each).
 

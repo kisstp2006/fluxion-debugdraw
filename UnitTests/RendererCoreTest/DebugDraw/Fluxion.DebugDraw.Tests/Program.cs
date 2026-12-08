@@ -29,6 +29,11 @@ static class Program
 
     static void Canvases()
     {
+        static int At(string field) => (int)Marshal.OffsetOf<Run>($"<{field}>k__BackingField");
+        Check(Unsafe.SizeOf<Line>() == Unsafe.SizeOf<Vertex>(), "a vertex is as big as a line: advancing moves both alike");
+        Check(Unsafe.SizeOf<Run>() == 24 && At("Kind") == 0 && At("Space") == 1 && At("Depth") == 2 && At("First") == 4 && At("Count") == 8
+            && At("Left") == 12 && At("Image") == 16, "a run is laid out as the canvas writes it: three words");
+
         var canvas = new Canvas();
         for (var i = 0; i < 5; i++) canvas.AddLine(Space.World, Depth.Tested, 0, LineAt(i));
         Check(canvas.Runs.Length == 1 && canvas.Runs[0].Count == 5 && canvas.Lines.Length == 5, "one way is one run");

@@ -312,13 +312,12 @@ public readonly partial struct Pen
             corners[i] = new((i & 1) != 0 ? max.X : min.X, (i & 2) != 0 ? max.Y : min.Y, (i & 4) != 0 ? max.Z : min.Z);
     }
 
-    /// <summary>The twelve edges between corners one bit apart.</summary>
+    /// <summary>The twelve edges between corners one bit apart, from each corner in turn.</summary>
     private void Edges(ReadOnlySpan<Vector3> corners, Color color)
     {
         var drawn = Lines(12);
-        var k = 0;
-        for (var i = 0; i < 8; i++)
-            for (var bit = 1; bit < 8; bit <<= 1)
-                if ((i & bit) == 0) Put(ref drawn[k++], corners[i], corners[i | bit], color);
+        for (var k = 0; k < 12; k++) Put(ref drawn[k], corners[EdgeEnds[2 * k]], corners[EdgeEnds[2 * k + 1]], color);
     }
+
+    private static ReadOnlySpan<byte> EdgeEnds => [0, 1, 0, 2, 0, 4, 1, 3, 1, 5, 2, 3, 2, 6, 3, 7, 4, 5, 4, 6, 5, 7, 6, 7];
 }

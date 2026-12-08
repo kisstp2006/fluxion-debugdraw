@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using static Fluxion.DebugDraw.Exact;
 
 namespace Fluxion.DebugDraw;
@@ -55,24 +57,28 @@ public readonly partial struct Pen
     public readonly Canvas Canvas;
     public readonly Space Space;
     public readonly Style Style;
-    private readonly Matrix4x4 transform;
+    private readonly Columns transform;
     private readonly bool transformed;
     /// <summary>The canvas's key for this pen's lines; its fills' is one more.</summary>
     private readonly ulong key;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Pen(Canvas canvas) : this(canvas, Space.World, new Style(), default, false) { }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private Pen(Canvas canvas, Space space, Style style, in Matrix4x4 transform, bool transformed)
     {
-        (Canvas, Space, Style, this.transform, this.transformed) = (canvas, space, style, transform, transformed);
+        (Canvas, Space, Style, this.transform, this.transformed) = (canvas, space, style, Columns.Of(transform), transformed);
         key = Canvas.KeyOf(Kind.Lines, space, style.Depth, style.Seconds);
     }
 
     /// <summary>Applied to every point before it is stored. Pixel sizes are not moved by it: widths and text stay
     /// the size they were asked to be.</summary>
-    public Matrix4x4? Transform => transformed ? transform : null;
+    public Matrix4x4? Transform => transformed ? transform.Matrix : null;
 
-    /// <summary>This pen with some of its style changed: each one left out stays as it was.</summary>
+    /// <summary>This pen with some of its style changed: each one left out stays as it was. Inlined, so that
+    /// what is left out costs nothing and the pen made can stay in registers.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Pen With(float? width = null, Depth? depth = null, float? seconds = null, ushort? segments = null,
         float? textScale = null, Anchor? anchor = null, bool? textShadow = null) =>
         new(Canvas, Space, new Style
@@ -84,17 +90,20 @@ public readonly partial struct Pen
             TextScale = textScale ?? Style.TextScale,
             Anchor = anchor ?? Style.Anchor,
             TextShadow = textShadow ?? Style.TextShadow,
-        }, transform, transformed);
+        }, transform.Matrix, transformed);
 
-    public Pen With(Style style) => new(Canvas, Space, style, transform, transformed);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Pen With(Style style) => new(Canvas, Space, style, transform.Matrix, transformed);
 
     /// <summary>This pen, drawing in pixels from the top left of the target, over the world. The transform stays
     /// behind: it was the world's.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Pen Screen() => new(Canvas, Space.Screen, Style, default, false);
 
     /// <summary>This pen, drawing in the frame <paramref name="frame"/> puts things in: a body's local space, or
     /// a bone's.</summary>
-    public Pen Within(in Matrix4x4 frame) => new(Canvas, Space, Style, transformed ? Mul(transform, frame) : frame, true);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Pen Within(in Matrix4x4 frame) => new(Canvas, Space, Style, transformed ? Mul(transform.Matrix, frame) : frame, true);
 
     public Pen Within2D(Vector2 at, float angle) => Within(Mul(Translation(Flat(at)), RotationOf(Vector3.UnitZ, angle)));
 
@@ -159,10 +168,13 @@ public readonly partial struct Pen
 
     // ---- The workings
 
-    private static Vector3 Flat(Vector2 at) => new(at, 0);
+    /// <summary>At z = 0: the lanes past a <see cref="Vector2"/>'s are zeroed, which is one instruction where
+    /// building a <see cref="Vector3"/> from it is four.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector3 Flat(Vector2 at) => at.AsVector128().AsVector3();
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private Vector3 Place(Vector3 at) => transformed ? MulPoint(transform, at) : at;
+    private Vector3 Place(Vector3 at) => transformed ? transform.Point(at) : at;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void Put(ref Line line, Vector3 from, Vector3 to, Color color) => Put(ref line, from, to, color, color);
@@ -172,7 +184,7 @@ public readonly partial struct Pen
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void Put(ref Line line, Vector3 from, Vector3 to, Color fromColor, Color toColor)
     {
-        if (transformed) (from, to) = (MulPoint(transform, from), MulPoint(transform, to));
+        if (transformed) (from, to) = (transform.Point(from), transform.Point(to));
         line.Start = from;
         line.End = to;
         line.StartColor = fromColor;
@@ -181,10 +193,10 @@ public readonly partial struct Pen
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private Span<Line> Lines(int count) => Canvas.AddLines(key, count);
+    private Span<Line> Lines(int count) => MemoryMarshal.CreateSpan(ref Canvas.AddLines(key, count), count);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private Span<Vertex> Fills(int count, ulong image = 0) => Canvas.AddVertices(key | 1, count, image);
+    private Span<Vertex> Fills(int count, ulong image = 0) => MemoryMarshal.CreateSpan(ref Canvas.AddVertices(key | 1, count, image), count);
 
     /// <summary>A corner of a filled shape, at a point already placed.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

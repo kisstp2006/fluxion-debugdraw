@@ -21,7 +21,7 @@ public static class Font
 
     /// <summary>Where in the atlas a filled shape samples from: the middle of a block that is all ink, so a
     /// solid triangle and a glyph share one texture.</summary>
-    public static readonly Vector2 WhiteUv = new(4f / AtlasWidth, (WhiteTop + 4f) / AtlasHeight);
+    public static Vector2 WhiteUv => new(4f / AtlasWidth, (WhiteTop + 4f) / AtlasHeight);
 
     private static readonly string[] Art =
     [
@@ -82,7 +82,6 @@ public static class Font
     ];
 
     private static readonly byte[,] Bitmaps = Parse();
-    private static readonly Vector4[] Uvs = MakeUvs();
 
     /// <summary>One byte of coverage per texel, top row first.</summary>
     public static ReadOnlySpan<byte> Atlas => atlas;
@@ -91,8 +90,13 @@ public static class Font
     /// <summary>Which glyph draws this character.</summary>
     public static int GlyphOf(char c) => c >= First && c <= Last ? c - First : Missing;
 
-    /// <summary><c>u0, v0, u1, v1</c> of a glyph in the atlas.</summary>
-    public static Vector4 UvOf(int glyph) => Uvs[glyph];
+    /// <summary><c>u0, v0, u1, v1</c> of a glyph in the atlas. Worked out rather than looked up, as the constants
+    /// above are: a table would be a static to initialise, and checked for at every glyph ahead of time.</summary>
+    public static Vector4 UvOf(int glyph)
+    {
+        var (x, y) = CellOrigin(glyph);
+        return new((float)x / AtlasWidth, (float)y / AtlasHeight, (float)(x + GlyphWidth) / AtlasWidth, (float)(y + GlyphHeight) / AtlasHeight);
+    }
 
     /// <summary>Whether a glyph has ink at a column and row of its own box.</summary>
     public static bool Inked(int glyph, int x, int y) => (Bitmaps[glyph, y] >> (GlyphWidth - 1 - x) & 1) == 1;
@@ -114,17 +118,6 @@ public static class Font
                 }
             }
         return glyphs;
-    }
-
-    private static Vector4[] MakeUvs()
-    {
-        var uvs = new Vector4[Count];
-        for (var glyph = 0; glyph < Count; glyph++)
-        {
-            var (x, y) = CellOrigin(glyph);
-            uvs[glyph] = new Vector4((float)x / AtlasWidth, (float)y / AtlasHeight, (float)(x + GlyphWidth) / AtlasWidth, (float)(y + GlyphHeight) / AtlasHeight);
-        }
-        return uvs;
     }
 
     private static byte[] BuildAtlas()

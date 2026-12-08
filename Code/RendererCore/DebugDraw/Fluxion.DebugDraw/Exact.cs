@@ -60,19 +60,32 @@ internal static class Exact
 
     private static ref Vector4 Column(ref Matrix4x4 m, int i) => ref Unsafe.Add(ref Unsafe.As<Matrix4x4, Vector4>(ref m), i);
 
-    /// <summary>((c0 x + c1 y) + c2 z) + c3 w, two roundings a term.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Vector4 Mul(in Matrix4x4 m, Vector4 v)
-    {
-        ref var c = ref Unsafe.As<Matrix4x4, Vector128<float>>(ref Unsafe.AsRef(in m));
-        var p = v.AsVector128();
-        var sum = c * Vector128.Shuffle(p, Vector128.Create(0)) + Unsafe.Add(ref c, 1) * Vector128.Shuffle(p, Vector128.Create(1));
-        sum += Unsafe.Add(ref c, 2) * Vector128.Shuffle(p, Vector128.Create(2));
-        return (sum + Unsafe.Add(ref c, 3) * Vector128.Shuffle(p, Vector128.Create(3))).AsVector4();
-    }
+    public static Vector4 Mul(in Matrix4x4 m, Vector4 v) => Columns.Of(m).Mul(v);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Vector3 MulPoint(in Matrix4x4 m, Vector3 v) => Mul(m, new Vector4(v, 1)).AsVector3();
+    public static Vector3 MulPoint(in Matrix4x4 m, Vector3 v) => Columns.Of(m).Point(v);
+
+    /// <summary>A matrix as its four columns, by value: what a pen keeps, so that nothing takes its address and it
+    /// can stay in registers.</summary>
+    internal readonly record struct Columns(Vector128<float> X, Vector128<float> Y, Vector128<float> Z, Vector128<float> W)
+    {
+        public static Columns Of(in Matrix4x4 m) => Unsafe.BitCast<Matrix4x4, Columns>(m);
+
+        public Matrix4x4 Matrix => Unsafe.BitCast<Columns, Matrix4x4>(this);
+
+        /// <summary>((c0 x + c1 y) + c2 z) + c3 w, two roundings a term.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public Vector4 Mul(Vector4 v) => (Linear(v.AsVector128()) + W * Vector128.Shuffle(v.AsVector128(), Vector128.Create(3))).AsVector4();
+
+        /// <summary><see cref="Mul"/> with w one: c3 itself, which is what c3 times one is, to the bit.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public Vector3 Point(Vector3 v) => (Linear(v.AsVector128Unsafe()) + W).AsVector3();
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private Vector128<float> Linear(Vector128<float> p) =>
+            X * Vector128.Shuffle(p, Vector128.Create(0)) + Y * Vector128.Shuffle(p, Vector128.Create(1)) + Z * Vector128.Shuffle(p, Vector128.Create(2));
+    }
 
     /// <summary>Fluxion's a times b: b applied first.</summary>
     public static Matrix4x4 Mul(in Matrix4x4 a, Matrix4x4 b)

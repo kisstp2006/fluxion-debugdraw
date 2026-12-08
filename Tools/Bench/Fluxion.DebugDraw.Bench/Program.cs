@@ -25,8 +25,15 @@ static class Program
     static int rounds = 9;
     static readonly List<(string Name, long Median, long P95, long Iters, long Bytes, long Units, string UnitName)> results = [];
 
-    static readonly Color[] Palette = [Color.Red, Color.Green, Color.Blue, Color.White, Color.Yellow, Color.Gray];
-    static readonly string[] Names = ["player_00042", "enemy-spawn ", "light probe ", "nav waypoint"];
+    /// <summary>Red, green, blue, white, yellow and gray, each one's four bytes as one little-endian word. Data in
+    /// the executable, its length a constant, as the Zig bench's palette is: a static array would be a static
+    /// constructor to check for and a division by a length read from memory at every shape, ahead of time.</summary>
+    static ReadOnlySpan<uint> Palette => [0xFF303BFF, 0xFF59C734, 0xFFFF7B2F, 0xFFFFFFFF, 0xFF0AD6FF, 0xFF808080];
+
+    static class Tags
+    {
+        public static readonly string[] Names = ["player_00042", "enemy-spawn ", "light probe ", "nav waypoint"];
+    }
 
     static int Main(string[] args)
     {
@@ -69,7 +76,7 @@ static class Program
     // ---- What is drawn
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    static Color ColorOf(int k) => Palette[k % Palette.Length];
+    static Color ColorOf(int k) => Unsafe.BitCast<uint, Color>(Palette[k % Palette.Length]);
 
     /// <summary>k and 7k + 1 round the points, walked rather than divided: the same indices, and what LLVM makes
     /// of the Zig bench's remainders, which RyuJIT leaves as divisions.</summary>
@@ -138,7 +145,7 @@ static class Program
     static void Labels(Canvas canvas, Vector3[] points, int count)
     {
         var pen = canvas.Pen().With(anchor: Anchor.Bottom);
-        for (var k = 0; k < count; k++) pen.Text(points[k & points.Length - 1], Names[k % Names.Length], ColorOf(k));
+        for (var k = 0; k < count; k++) pen.Text(points[k & points.Length - 1], Tags.Names[k & 3], ColorOf(k));
     }
 
     /// <summary>What a busy debug view draws in one frame: physics shapes, a grid, axes, labels and an overlay.</summary>

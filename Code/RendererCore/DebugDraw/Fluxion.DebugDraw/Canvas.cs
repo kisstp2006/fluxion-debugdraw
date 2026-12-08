@@ -40,6 +40,7 @@ public struct Vertex
 
 /// <summary>Shapes of one kind in one space, one after another. <see cref="Image"/> is the texture fills
 /// sample, as the renderer's handle has it; nothing is the font.</summary>
+[StructLayout(LayoutKind.Sequential)]
 public record struct Run(Kind Kind, Space Space, Depth Depth, int First, int Count, float Left, ulong Image = 0);
 
 public readonly record struct CanvasCount(int Lines, int Triangles);
@@ -85,15 +86,23 @@ public sealed class Canvas
         var passed = seconds > 0 ? seconds : 0;
         ref var run0 = ref MemoryMarshal.GetArrayDataReference(runs);
         ref var line0 = ref MemoryMarshal.GetArrayDataReference(lines);
-        ref var vertex0 = ref MemoryMarshal.GetArrayDataReference(vertices);
+        // A vertex is as big as a line, so one move serves both: the vertices are moved as if they were lines.
+        ref var vertex0 = ref Unsafe.As<Vertex, Line>(ref MemoryMarshal.GetArrayDataReference(vertices));
         int kept = 0, linesKept = 0, verticesKept = 0;
         for (var i = 0; i < runCount; i++)
         {
-            var run = Unsafe.Add(ref run0, i);
+            ref var run = ref Unsafe.Add(ref run0, i);
             if (run.Left <= passed) continue;
-            run.Left -= passed;
-            run.First = run.Kind == Kind.Lines ? Keep(ref line0, run.First, ref linesKept, run.Count) : Keep(ref vertex0, run.First, ref verticesKept, run.Count);
-            Unsafe.Add(ref run0, kept++) = run;
+            // Moved down first and changed where it lands: no run is copied out and back.
+            ref var to = ref Unsafe.Add(ref run0, kept++);
+            if (kept <= i) to = run;
+            to.Left -= passed;
+            var isLines = to.Kind == Kind.Lines;
+            var at = isLines ? linesKept : verticesKept;
+            Move(ref isLines ? ref line0 : ref vertex0, to.First, at, to.Count);
+            to.First = at;
+            if (isLines) linesKept += to.Count;
+            else verticesKept += to.Count;
         }
         (runCount, lineCount, vertexCount) = (kept, linesKept, verticesKept);
         if (kept == 0) openKey = NoRun;
@@ -104,17 +113,14 @@ public sealed class Canvas
         }
     }
 
-    /// <summary>Moves a run's shapes down to where the kept ones end, often nowhere and often one, and says
-    /// where they start now. Kept shapes never move up, so what is moved has been read already or is being.</summary>
+    /// <summary>Moves a run's shapes down to where the kept ones end: often nowhere, and often one. Kept shapes
+    /// never move up, so what is moved has been read already or is being.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int Keep<T>(ref T zero, int first, ref int kept, int count)
+    private static void Move(ref Line zero, int from, int to, int count)
     {
-        var to = kept;
-        kept += count;
-        if (first == to) return to;
-        if (count == 1) Unsafe.Add(ref zero, to) = Unsafe.Add(ref zero, first);
-        else MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref zero, first), count).CopyTo(MemoryMarshal.CreateSpan(ref Unsafe.Add(ref zero, to), count));
-        return to;
+        if (from == to) return;
+        if (count == 1) Unsafe.Add(ref zero, to) = Unsafe.Add(ref zero, from);
+        else MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref zero, from), count).CopyTo(MemoryMarshal.CreateSpan(ref Unsafe.Add(ref zero, to), count));
     }
 
     /// <summary>Forget everything, what was meant to last included.</summary>
@@ -141,13 +147,15 @@ public sealed class Canvas
 
     /// <summary>Whole triangles: three vertices each.</summary>
     public void AddVertices(Space space, Depth depth, float seconds, ReadOnlySpan<Vertex> added) =>
-        added.CopyTo(AddVertices(KeyOf(Kind.Fills, space, depth, seconds), added.Length));
+        added.CopyTo(AddVertices(space, depth, seconds, added.Length));
 
     /// <summary>Room for <paramref name="count"/> more lines at the end, to be written.</summary>
-    public Span<Line> AddLines(Space space, Depth depth, float seconds, int count) => AddLines(KeyOf(Kind.Lines, space, depth, seconds), count);
+    public Span<Line> AddLines(Space space, Depth depth, float seconds, int count) =>
+        MemoryMarshal.CreateSpan(ref AddLines(KeyOf(Kind.Lines, space, depth, seconds), count), count);
 
     /// <summary>Room for <paramref name="count"/> more vertices at the end, a multiple of three, to be written.</summary>
-    public Span<Vertex> AddVertices(Space space, Depth depth, float seconds, int count) => AddVertices(KeyOf(Kind.Fills, space, depth, seconds), count);
+    public Span<Vertex> AddVertices(Space space, Depth depth, float seconds, int count) =>
+        MemoryMarshal.CreateSpan(ref AddVertices(KeyOf(Kind.Fills, space, depth, seconds), count), count);
 
     /// <summary>What a run is told apart by, in one word: its kind, space and depth, and the time it has left,
     /// none below zero.</summary>
@@ -161,23 +169,26 @@ public sealed class Canvas
     {
         var n = lineCount;
         var array = lines;
-        if (key != openKey || (uint)n >= (uint)array.Length) return ref MemoryMarshal.GetReference(AddLines(key, 1));
+        if (key != openKey || (uint)n >= (uint)array.Length) return ref AddLines(key, 1);
         lineCount = n + 1;
         return ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(array), n);
     }
 
-    internal Span<Line> AddLines(ulong key, int count) => Add(ref lines, ref lineCount, key, 0, count);
+    // The first of the room made, by reference: a span returned from a call would come back through memory and
+    // stay there, where one made from a reference and a count the caller knows lives in registers.
 
-    internal Span<Vertex> AddVertices(ulong key, int count, ulong image = 0) => Add(ref vertices, ref vertexCount, key, image, count);
+    internal ref Line AddLines(ulong key, int count) => ref Add(ref lines, ref lineCount, key, 0, count);
 
-    private Span<T> Add<T>(ref T[] array, ref int length, ulong key, ulong image, int count)
+    internal ref Vertex AddVertices(ulong key, int count, ulong image = 0) => ref Add(ref vertices, ref vertexCount, key, image, count);
+
+    private ref T Add<T>(ref T[] array, ref int length, ulong key, ulong image, int count)
     {
-        if (count == 0) return default;
+        if (count == 0) return ref Unsafe.NullRef<T>();
         var first = length;
         if (first + count > array.Length) Array.Resize(ref array, Math.Max(array.Length * 2, first + count));
         if (key != openKey || image != openImage) Open(key, image, first);
         length = first + count;
-        return MemoryMarshal.CreateSpan(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(array), first), count);
+        return ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(array), first);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -187,7 +198,12 @@ public sealed class Canvas
         if (n == runs.Length) Array.Resize(ref runs, n * 2);
         ref var run = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(runs), n);
         if (n > 0) Settle(ref Unsafe.Subtract(ref run, 1));
-        run = new Run((Kind)(byte)key, (Space)(byte)(key >> 8), (Depth)(byte)(key >> 16), first, 0, BitConverter.UInt32BitsToSingle((uint)(key >> 32)), image);
+        // A key is a run's first word laid out as it is - kind, space, depth, a byte spare - over its time left: so
+        // the run is three words written, its first in the high half of the first and nothing yet counted.
+        ref var words = ref Unsafe.As<Run, ulong>(ref run);
+        words = (key & 0xFF_FFFF) | (ulong)(uint)first << 32;
+        Unsafe.Add(ref words, 1) = key & 0xFFFF_FFFF_0000_0000;
+        Unsafe.Add(ref words, 2) = image;
         runCount = n + 1;
         (openKey, openImage) = (key, image);
     }
