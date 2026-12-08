@@ -238,8 +238,11 @@ public sealed class Renderer : IDisposable
         lineCount = vertexCount = batchCount = 0;
         for (var space = Space.World; space <= Space.Screen; space++)
             foreach (var canvas in canvases)
-                foreach (ref readonly var run in canvas.Runs)
+            {
+                var runs = canvas.Runs;
+                for (var i = 0; i < runs.Length; i++)
                 {
+                    ref readonly var run = ref runs[i];
                     if (run.Space != space || run.Count == 0) continue;
                     var depth = space == Space.Screen || Depthless ? Depth.Always : run.Depth;
                     int first;
@@ -253,10 +256,12 @@ public sealed class Renderer : IDisposable
                         first = vertexCount;
                         Append(ref vertices, ref vertexCount, canvas.Vertices.Slice(run.First, run.Count));
                     }
-                    if (batchCount > 0 && batches[batchCount - 1] is var last && last.Kind == run.Kind && last.Space == space && last.Depth == depth && last.Image == run.Image)
+                    var image = canvas.ImageOf(i);
+                    if (batchCount > 0 && batches[batchCount - 1] is var last && last.Kind == run.Kind && last.Space == space && last.Depth == depth && last.Image == image)
                         batches[batchCount - 1] = last with { Count = last.Count + run.Count };
-                    else Append(ref batches, ref batchCount, [new Batch(run.Kind, space, depth, first, run.Count, run.Image)]);
+                    else Append(ref batches, ref batchCount, [new Batch(run.Kind, space, depth, first, run.Count, image)]);
                 }
+            }
     }
 
     private static void Append<T>(ref T[] into, ref int count, ReadOnlySpan<T> added)

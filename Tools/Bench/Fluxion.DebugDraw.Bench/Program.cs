@@ -75,8 +75,13 @@ static class Program
 
     // ---- What is drawn
 
+    // What the bench reads it reads unchecked, as the Zig bench's ReleaseFast does: the library is what is timed.
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    static Color ColorOf(int k) => Unsafe.BitCast<uint, Color>(Palette[k % Palette.Length]);
+    static Color ColorOf(int k) => Unsafe.BitCast<uint, Color>(Unsafe.Add(ref MemoryMarshal.GetReference(Palette), k % Palette.Length));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static ref readonly Vector3 At(Vector3[] points, int i) => ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(points), i);
 
     /// <summary>k and 7k + 1 round the points, walked rather than divided: the same indices, and what LLVM makes
     /// of the Zig bench's remainders, which RyuJIT leaves as divisions.</summary>
@@ -95,17 +100,19 @@ static class Program
     {
         var pen = canvas.Pen();
         var w = new Walk(points.Length);
-        for (var k = 0; k < count; k++, w.Next()) pen.Line(points[w.A], points[w.B], ColorOf(k));
+        for (var k = 0; k < count; k++, w.Next()) pen.Line(At(points, w.A), At(points, w.B), ColorOf(k));
     }
 
     static void Lines2D(Canvas canvas, Vector3[] points, int count)
     {
         var pen = canvas.Pen().Screen();
         var w = new Walk(points.Length);
+        // x * 19 + 960 and y * 10 + 540, as the Zig bench has them, both lanes at once: LLVM finds that on its own.
+        Vector2 scale = new(19, 10), centre = new(960, 540);
         for (var k = 0; k < count; k++, w.Next())
         {
-            Vector3 a = points[w.A], b = points[w.B];
-            pen.Line2D(new(a.X * 19 + 960, a.Y * 10 + 540), new(b.X * 19 + 960, b.Y * 10 + 540), ColorOf(k));
+            ref readonly Vector3 a = ref At(points, w.A), b = ref At(points, w.B);
+            pen.Line2D(new Vector2(a.X, a.Y) * scale + centre, new Vector2(b.X, b.Y) * scale + centre, ColorOf(k));
         }
     }
 
@@ -113,7 +120,7 @@ static class Program
     {
         var pen = canvas.Pen().Within(Matrix4x4.CreateFromAxisAngle(Vector3.UnitY, 0.7f) * Matrix4x4.CreateTranslation(3, 4, 5));
         var w = new Walk(points.Length);
-        for (var k = 0; k < count; k++, w.Next()) pen.Line(points[w.A], points[w.B], ColorOf(k));
+        for (var k = 0; k < count; k++, w.Next()) pen.Line(At(points, w.A), At(points, w.B), ColorOf(k));
     }
 
     static void Boxes(Canvas canvas, Vector3[] points, int count)
@@ -173,8 +180,8 @@ static class Program
         for (var k = 0; k < count; k++, w.Next())
         {
             // Not (k % 2 == 0 ? framePen : lasting).Line(...): that copies a pen a line.
-            if (k % 2 == 0) framePen.Line(points[w.A], points[w.B], ColorOf(k));
-            else lasting.Line(points[w.A], points[w.B], ColorOf(k));
+            if (k % 2 == 0) framePen.Line(At(points, w.A), At(points, w.B), ColorOf(k));
+            else lasting.Line(At(points, w.A), At(points, w.B), ColorOf(k));
         }
         canvas.Advance(1f / 60);
     }

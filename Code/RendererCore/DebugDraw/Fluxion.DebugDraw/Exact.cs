@@ -80,7 +80,11 @@ internal static class Exact
 
         /// <summary><see cref="Mul"/> with w one: c3 itself, which is what c3 times one is, to the bit.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public Vector3 Point(Vector3 v) => (Linear(v.AsVector128Unsafe()) + W).AsVector3();
+        public Vector3 Point(Vector3 v) => Point(v.AsVector128Unsafe()).AsVector3();
+
+        /// <summary><see cref="Point"/> lane by lane: the last lane is whatever it comes to.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public Vector128<float> Point(Vector128<float> v) => Linear(v) + W;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private Vector128<float> Linear(Vector128<float> p) =>

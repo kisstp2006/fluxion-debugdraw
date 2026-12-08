@@ -73,7 +73,7 @@ static class Additions
         pen.SolidRect2D(new(20, 20), new(8, 8), Color.White);
         pen.Image2D(Vector2.Zero, Vector2.One, 0, Color.White);
         var runs = canvas.Runs;
-        Check(runs.Length == 3 && runs[0].Image == 7 && runs[0].Count == 12 && runs[1].Image == 9 && runs[2].Image == 0, "an image is a run of its own");
+        Check(runs.Length == 3 && canvas.ImageOf(0) == 7 && runs[0].Count == 12 && canvas.ImageOf(1) == 9 && canvas.ImageOf(2) == 0, "an image is a run of its own");
         Check(canvas.Vertices[0].Uv == Vector2.Zero && canvas.Vertices[2].Uv == Vector2.One && canvas.Vertices[5].Uv == Vector2.UnitY, "the whole image");
         Check(canvas.Vertices[2].Position == new Vector3(12, 12, 0) && canvas.Vertices[6].Color == Color.Red, "where it is, tinted");
 
@@ -83,7 +83,13 @@ static class Additions
         canvas.Pen().With(seconds: 1).SolidTriangle(Vector3.Zero, Vector3.UnitX, Vector3.UnitY, Color.White);
         canvas.Advance(0.5f);
         canvas.Pen().With(seconds: 0.5f).SolidTriangle(Vector3.Zero, Vector3.UnitX, Vector3.UnitY, Color.White);
-        Check(canvas.Runs.Length == 2 && canvas.Runs[0].Image == 5 && canvas.Runs[1].Count == 6, "advancing keeps an image's run apart");
+        Check(canvas.Runs.Length == 2 && canvas.ImageOf(0) == 5 && canvas.ImageOf(1) == 0 && canvas.Runs[1].Count == 6, "advancing keeps an image's run apart");
+
+        canvas.Clear();
+        canvas.Pen().Image(Vector3.Zero, Vector3.UnitX, Vector3.One, Vector3.UnitY, 3, Color.White);
+        canvas.Pen().With(seconds: 1).Image(Vector3.Zero, Vector3.UnitX, Vector3.One, Vector3.UnitY, 4, Color.White);
+        canvas.Advance(0.5f);
+        Check(canvas.Runs.Length == 1 && canvas.ImageOf(0) == 4, "a forgotten run's image goes with it");
     }
 
     static void Tables()

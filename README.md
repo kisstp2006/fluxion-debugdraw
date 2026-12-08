@@ -30,7 +30,7 @@ while (running)
 
 Six decisions run through it:
 
-**Recording is not drawing.** A canvas is vertices in arrays and knows no GPU. A program with a renderer of its own reads `canvas.Lines`, `canvas.Vertices` and `canvas.Runs`, and never references `Fluxion.DebugDraw.Rhi`.
+**Recording is not drawing.** A canvas is vertices in arrays and knows no GPU. A program with a renderer of its own reads `canvas.Lines`, `canvas.Vertices` and `canvas.Runs` - and `canvas.ImageOf(run)` for the texture a run of fills samples - and never references `Fluxion.DebugDraw.Rhi`.
 
 **Drawing does not fail.** A line returns nothing to check. Debug drawing happens in the middle of other code (a physics step, a path search), and nothing it does there should be an error to thread out.
 
@@ -88,43 +88,46 @@ This replaced a Zig library, and gives its vertices to the bit: every pen functi
 
 ## Speed
 
-Against the Zig library, on Windows on an 8-thread laptop (Ryzen 7 3750H, Zen 2, AVX2), each case run in turn with the Zig one, at high priority, pinned to one core, seven times (`zig build bench`, the same cases from the same seed). Times are medians in microseconds; the ratio is Zig's over C#'s, over the medians and over the fastest runs. Zig compiles for the CPU it runs on.
+Against the Zig library, on Windows on an 8-thread laptop (Ryzen 7 3750H, Zen+, AVX2), each case run in turn with the Zig one, at high priority, pinned to one core, seven times (`zig build bench`, the same cases from the same seed). Times are medians in microseconds; the ratio is Zig's over C#'s, over the medians and over the fastest runs. Zig compiles for the CPU it runs on.
 
 **Ahead of time**, as the engine ships: NativeAOT, for `x86-64-v3` (AVX2).
 
 | Case | Zig | C# | Zig / C# (median) | Zig / C# (fastest) |
 | --- | --- | --- | --- | --- |
-| 10 000 lines in the world | 45.0 | 39.3 | 1.14 | 0.98 |
-| 10 000 lines on the screen, 2D | 40.5 | 47.9 | 0.85 | 0.81 |
-| 10 000 lines in a body's frame | 72.8 | 51.8 | 1.40 | 1.07 |
-| 1 000 boxes | 79.6 | 73.9 | 1.08 | 1.17 |
-| 1 000 spheres | 760.6 | 554.4 | 1.37 | 1.38 |
-| 1 000 solid boxes | 268.1 | 134.1 | 2.00 | 2.13 |
-| 1 000 labels | 711.9 | 625.8 | 1.14 | 1.12 |
-| A mixed frame | 448.6 | 125.3 | 3.58 | 3.12 |
-| 10 000 lines advanced, half kept | 91.4 | 135.4 | 0.67 | 0.63 |
+| 10 000 lines in the world | 40.3 | 38.2 | 1.06 | 1.18 |
+| 10 000 lines on the screen, 2D | 58.7 | 39.2 | 1.50 | 0.97 |
+| 10 000 lines in a body's frame | 49.6 | 49.1 | 1.01 | 0.99 |
+| 1 000 boxes | 70.0 | 54.9 | 1.27 | 1.26 |
+| 1 000 spheres | 605.2 | 539.3 | 1.12 | 1.45 |
+| 1 000 solid boxes | 241.7 | 111.6 | 2.17 | 2.11 |
+| 1 000 labels | 913.5 | 675.9 | 1.35 | 1.27 |
+| A mixed frame | 386.7 | 128.9 | 3.00 | 2.94 |
+| 10 000 lines advanced, half kept | 84.3 | 93.7 | 0.90 | 1.02 |
 
 **On the JIT**, with tiered compilation off, so that every method is fully optimised from the start (pinned to one core, the tiering thread starves and the first tier is what gets measured):
 
 | Case | Zig | C# | Zig / C# (median) | Zig / C# (fastest) |
 | --- | --- | --- | --- | --- |
-| 10 000 lines in the world | 39.7 | 39.8 | 1.00 | 1.01 |
-| 10 000 lines on the screen, 2D | 61.9 | 51.6 | 1.20 | 0.80 |
-| 10 000 lines in a body's frame | 52.0 | 46.0 | 1.13 | 0.96 |
-| 1 000 boxes | 71.2 | 60.6 | 1.17 | 1.19 |
-| 1 000 spheres | 661.5 | 569.5 | 1.16 | 1.14 |
-| 1 000 solid boxes | 249.8 | 105.0 | 2.38 | 2.34 |
-| 1 000 labels | 709.9 | 606.2 | 1.17 | 1.16 |
-| A mixed frame | 447.4 | 136.6 | 3.27 | 3.12 |
-| 10 000 lines advanced, half kept | 102.0 | 113.2 | 0.90 | 0.80 |
+| 10 000 lines in the world | 65.0 | 38.1 | 1.70 | 1.16 |
+| 10 000 lines on the screen, 2D | 48.3 | 43.5 | 1.11 | 1.06 |
+| 10 000 lines in a body's frame | 49.8 | 44.3 | 1.12 | 0.95 |
+| 1 000 boxes | 70.0 | 53.3 | 1.32 | 1.31 |
+| 1 000 spheres | 613.7 | 509.8 | 1.20 | 1.43 |
+| 1 000 solid boxes | 239.4 | 102.8 | 2.33 | 2.31 |
+| 1 000 labels | 679.2 | 521.0 | 1.30 | 1.31 |
+| A mixed frame | 373.9 | 128.8 | 2.90 | 3.08 |
+| 10 000 lines advanced, half kept | 86.2 | 85.9 | 1.00 | 0.99 |
 
-Shapes of more than one line are faster either way. A single line, ten thousand times, is even with Zig in the world and slower in 2D, and advancing is slower. One line ends in a store of the canvas's line count and the next begins with a load of it: .NET keeps that field in memory where LLVM keeps it in a register across the inlined calls. In 2D, putting a point at z = 0 and the bench's own arithmetic cost more shuffles than LLVM makes of them. The advance case opens a run for every line, and moves each kept one down. Stores alone of ten thousand lines take 33 to 40 µs here, so the lines themselves are written at close to the speed of memory.
+Shapes are faster, by a tenth to three times. Both benches read their points and colours unchecked, as Zig's ReleaseFast does, so that what is timed is the library. Single lines and advancing are level with Zig or ahead of it, and their times move by a tenth from run to run on this machine, Zig's jumping between two levels (36 and 44 µs for the 2D lines): timed on their own, seven times each, ahead of time, they came to 1.18 and 1.16 in the world, 1.16 and 1.12 in 2D, 1.03 and 0.98 in a body's frame and 1.04 and 1.03 advancing, median and fastest. In a body's frame both transform each point the same way, twelve operations to the bit, and what is left is level. Stores alone of ten thousand lines take 30 to 40 µs here, so the lines themselves are written at close to the speed of memory.
 
 What it takes to be this fast ahead of time, where nothing is known at run time that was not known when compiling:
 
 - **No static that needs a constructor in a hot path.** Under NativeAOT each read of one is checked first, where the JIT folds it into a constant. The named colours and the font's solid patch are properties of constants, and a glyph's place in the atlas is worked out rather than looked up.
 - **A pen stays in registers.** Its transform is four columns by value, never read through a reference, so nothing takes its address; `With`, `Screen` and `Within` are inlined, so a pen made in a loop's preamble is not returned through memory.
 - **Room on the canvas comes back as a reference.** A span returned from a call comes back through memory and stays there. One made from a reference and a count the pen knows lives in registers, and its bounds checks fold away.
+- **A line is two stores and a word.** Field by field a line is seven stores; with SSE4.1 its start and the end's x go out as one, the rest of the end and both colours as another, and its width last. A single colour is one broadcast. Without SSE4.1 it is written field by field.
+- **No call where a loop needs its registers.** Starting a run is a call that calls nothing where there is room, so it saves no registers and the caller keeps its own. Advancing moves shapes with a copy of its own, not a `memmove`: with a call in it the loop had more numbers to keep than a call leaves registers for, and its counter went round through the stack every turn - eight cycles for each run it looked at.
+- **A run is two words.** Kind, space, depth and where it starts in one, how many and how long it has left in the other; the few runs with an image of their own keep it aside, found with `ImageOf`. Drawing in turns with two pens writes a run a line, so its size is half of what a line costs.
 - **An instruction set.** Without `IlcInstructionSet`, NativeAOT compiles for the first x64. Lines in 2D and in a body's frame are then a third slower, for the shuffles that SSE4.1 and AVX do in one instruction. A program that ships with this library should set `<IlcInstructionSet>x86-64-v3</IlcInstructionSet>`, or the lowest CPU it supports.
 
 ## Build and test

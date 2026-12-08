@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 using System.Numerics;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 using static Fluxion.DebugDraw.Exact;
 
 namespace Fluxion.DebugDraw;
@@ -7,7 +9,16 @@ namespace Fluxion.DebugDraw;
 /// <summary>In the plane: z = 0.</summary>
 public readonly partial struct Pen
 {
-    public void Line2D(Vector2 from, Vector2 to, Color color) => Line(Flat(from), Flat(to), color);
+    public void Line2D(Vector2 from, Vector2 to, Color color)
+    {
+        if (transformed || !Sse41.IsSupported) Line(Flat(from), Flat(to), color);
+        else
+        {
+            ref var line = ref Canvas.NextLine(key);
+            Store(ref line, from.AsVector128Unsafe(), to.AsVector128Unsafe(), Vector128.Create(Bits(color)), true);
+            line.Width = Style.Width;
+        }
+    }
 
     public void Polyline2D(ReadOnlySpan<Vector2> points, Color color)
     {

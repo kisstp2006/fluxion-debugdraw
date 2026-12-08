@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 using static Fluxion.DebugDraw.Exact;
 
 namespace Fluxion.DebugDraw;
@@ -109,7 +110,7 @@ public readonly partial struct Pen
 
     // ---- Lines and points
 
-    public void Line(Vector3 from, Vector3 to, Color color) => LineGradient(from, to, color, color);
+    public void Line(Vector3 from, Vector3 to, Color color) => Put(ref Canvas.NextLine(key), from, to, color);
 
     public void LineGradient(Vector3 from, Vector3 to, Color fromColor, Color toColor) => Put(ref Canvas.NextLine(key), from, to, fromColor, toColor);
 
@@ -177,19 +178,47 @@ public readonly partial struct Pen
     private Vector3 Place(Vector3 at) => transformed ? transform.Point(at) : at;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void Put(ref Line line, Vector3 from, Vector3 to, Color color) => Put(ref line, from, to, color, color);
+    private void Put(ref Line line, Vector3 from, Vector3 to, Color color) => Put(ref line, from, to, Vector128.Create(Bits(color)));
 
-    /// <summary>A line written where it lies, field by field: built elsewhere and copied, its colours would be
-    /// read back as one word just after they were written as two.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void Put(ref Line line, Vector3 from, Vector3 to, Color fromColor, Color toColor)
+    private void Put(ref Line line, Vector3 from, Vector3 to, Color fromColor, Color toColor) =>
+        Put(ref line, from, to, Vector128.CreateScalarUnsafe(Bits(fromColor)).WithElement(1, Bits(toColor)));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint Bits(Color color) => Unsafe.BitCast<Color, uint>(color);
+
+    /// <summary>A line written where it lies: built elsewhere and copied, its colours would be read back as one
+    /// word just after they were written as two.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void Put(ref Line line, Vector3 from, Vector3 to, Vector128<uint> colors)
     {
-        if (transformed) (from, to) = (transform.Point(from), transform.Point(to));
-        line.Start = from;
-        line.End = to;
-        line.StartColor = fromColor;
-        line.EndColor = toColor;
+        if (Sse41.IsSupported)
+        {
+            Vector128<float> start = from.AsVector128Unsafe(), end = to.AsVector128Unsafe();
+            if (transformed) (start, end) = (transform.Point(start), transform.Point(end));
+            Store(ref line, start, end, colors, false);
+        }
+        else
+        {
+            if (transformed) (from, to) = (transform.Point(from), transform.Point(to));
+            line.Start = from;
+            line.End = to;
+            line.StartColor = Unsafe.BitCast<uint, Color>(colors.GetElement(0));
+            line.EndColor = Unsafe.BitCast<uint, Color>(colors.GetElement(1));
+        }
         line.Width = Style.Width;
+    }
+
+    /// <summary>All of a line but its width in two stores, where field by field it is six: start and the end's x,
+    /// then the rest of the end and both colours. Stores are what a line costs. Flat, the points are
+    /// <see cref="Vector2"/>s and their z is zeroed on the way.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Store(ref Line line, Vector128<float> start, Vector128<float> end, Vector128<uint> colors, bool flat)
+    {
+        ref var at = ref Unsafe.As<Line, byte>(ref line);
+        Unsafe.WriteUnaligned(ref at, flat ? Sse41.Insert(start, end, 0x34) : Sse41.Insert(start, end, 0x30));
+        var rest = flat ? Sse41.Insert(end, end, 0x42) : Sse.Shuffle(end, end, 0b_00_00_10_01);
+        Unsafe.WriteUnaligned(ref Unsafe.Add(ref at, 16), Sse.MoveLowToHigh(rest, colors.AsSingle()));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
